@@ -1,6 +1,9 @@
 from django.test import TestCase
-from django.contrib.auth import get_user_model
 
+from django.contrib.auth import get_user_model
+from django.urls import reverse
+from rest_framework import status
+from rest_framework.test import APITestCase
 from .models import ChatSession, ChatMessage
 
 User = get_user_model()
@@ -115,3 +118,88 @@ class ChatMessageModelTests(TestCase):
         self.session.delete()
 
         self.assertEqual(ChatMessage.objects.count(), 0)
+
+
+class ChatPrivacyAPITests(APITestCase):
+
+    def setUp(self):
+        self.user_a = User.objects.create_user(
+            username="employee_a", password="TestPass123!"
+        )
+        self.user_b = User.objects.create_user(
+            username="employee_b", password="TestPass123!"
+        )
+
+        self.session_a = ChatSession.objects.create(
+            user=self.user_a, title="Employee A Chat"
+        )
+        self.session_b = ChatSession.objects.create(
+            user=self.user_b, title="Employee B Chat"
+        )
+
+        ChatMessage.objects.create(
+            session=self.session_b,
+            role=ChatMessage.Role.USER,
+            content="Private message of Employee B",
+        )
+
+        self.list_url = reverse("chat-session-list")
+
+    def test_employee_can_see_only_own_sessions(self):
+        self.client.force_authenticate(user=self.user_a)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        returned_ids = [item["id"] for item in response.data]
+        self.assertIn(self.session_a.id, returned_ids)
+        self.assertNotIn(self.session_b.id, returned_ids)
+
+    def test_employee_cannot_access_other_employee_session(self):
+        self.client.force_authenticate(user=self.user_a)
+
+        url = reverse("chat-session-detail", kwargs={"pk": self.session_b.id})
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_employee_cannot_read_other_employee_messages(self):
+        self.client.force_authenticate(user=self.user_a)
+
+        url = reverse("chat-session-messages", kwargs={"pk": self.session_b.id})
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_employee_cannot_send_message_to_other_employee_session(self):
+        self.client.force_authenticate(user=self.user_a)
+
+        url = reverse("chat-session-messages", kwargs={"pk": self.session_b.id})
+
+        response = self.client.post(
+            url, {"content": "Trying to access another employee's chat"}, format="json"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_client_cannot_set_assistant_role(self):
+        self.client.force_authenticate(user=self.user_a)
+
+        url = reverse("chat-session-messages", kwargs={"pk": self.session_a.id})
+
+        response = self.client.post(
+            url, {"content": "Hello", "role": "assistant"}, format="json"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["role"], ChatMessage.Role.USER)
+
+    def test_unauthenticated_user_cannot_list_sessions(self):
+        self.client.force_authenticate(user=None)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
