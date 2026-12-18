@@ -1,3 +1,15 @@
+from rest_framework import viewsets, status
+from rest_framework.permissions import IsAuthenticated, IsAdminUser
+from rest_framework.exceptions import ValidationError
+from rest_framework.parsers import MultiPartParser, FormParser
+
+from .models import PolicyDocument
+from .serializers import PolicyDocumentSerializer
+from .services.policy_service import (
+    extract_policy_text,
+    get_active_policy_context,
+    PolicyExtractionError,
+)
 from django.utils import timezone
 
 from rest_framework import viewsets, status
@@ -105,8 +117,12 @@ Provide a clear and relevant answer.
         try:
 
             gemini_service = GeminiService()
+            policy_context = get_active_policy_context()
 
-            answer = gemini_service.generate_response(prompt)
+            answer = gemini_service.generate_response(
+                prompt,
+                policy_context=policy_context,
+            )
 
         except GeminiServiceError:
 
@@ -137,3 +153,49 @@ Provide a clear and relevant answer.
             },
             status=status.HTTP_201_CREATED,
         )
+
+
+class PolicyDocumentViewSet(viewsets.ModelViewSet):
+    serializer_class = PolicyDocumentSerializer
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get_queryset(self):
+        user = self.request.user
+
+        if user.is_staff:
+            return PolicyDocument.objects.all()
+
+        return PolicyDocument.objects.filter(is_active=True)
+
+    def get_permissions(self):
+        if self.action in ["create", "update", "partial_update", "destroy"]:
+            return [IsAdminUser()]
+
+        return [IsAuthenticated()]
+
+    def perform_create(self, serializer):
+        uploaded_file = serializer.validated_data["file"]
+
+        try:
+            extracted_text = extract_policy_text(uploaded_file)
+        except PolicyExtractionError as exc:
+            raise ValidationError({"file": str(exc)})
+
+        serializer.save(
+            uploaded_by=self.request.user,
+            extracted_text=extracted_text,
+        )
+
+    def perform_update(self, serializer):
+        uploaded_file = serializer.validated_data.get("file")
+
+        if uploaded_file:
+            try:
+                extracted_text = extract_policy_text(uploaded_file)
+            except PolicyExtractionError as exc:
+                raise ValidationError({"file": str(exc)})
+
+            serializer.save(extracted_text=extracted_text)
+        else:
+            serializer.save()

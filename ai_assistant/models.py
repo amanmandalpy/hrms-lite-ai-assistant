@@ -58,3 +58,24 @@ class ChatMessage(models.Model):
 
     def __str__(self):
         return f"{self.role} - {self.session.title}"
+
+
+class PolicyDocument(models.Model):
+    title = models.CharField(max_length=200)
+    file = models.FileField(upload_to="hr_policies/")
+    extracted_text = models.TextField(blank=True)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="uploaded_hr_policies",
+    )
+    is_active = models.BooleanField(default=True)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-uploaded_at"]
+
+    def __str__(self):
+        return self.title

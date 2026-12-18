@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from .models import ChatSession, ChatMessage
+from .models import ChatSession, ChatMessage, PolicyDocument
 
 
 class ChatMessageInline(admin.TabularInline):
@@ -52,3 +53,20 @@ class ChatMessageAdmin(admin.ModelAdmin):
     ]
 
     readonly_fields = ["created_at"]
+
+
+@admin.register(PolicyDocument)
+class PolicyDocumentAdmin(admin.ModelAdmin):
+    list_display = [
+        "id",
+        "title",
+        "uploaded_by",
+        "is_active",
+        "uploaded_at",
+    ]
+
+    list_filter = ["is_active", "uploaded_at"]
+
+    search_fields = ["title"]
+
+    readonly_fields = ["extracted_text", "uploaded_at"]
