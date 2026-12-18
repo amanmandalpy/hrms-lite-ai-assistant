@@ -1,0 +1,177 @@
+
+{% extends "base.html" %}
+
+{% block title %}Dashboard | HRMS Lite{% endblock %}
+{% block nav_dashboard %}active{% endblock %}
+{% block page_heading %}Dashboard Overview{% endblock %}
+
+{% block content %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+    <div>
+        <h4 class="fw-bold mb-1">Welcome to HRMS Lite 👋</h4>
+        <p class="text-secondary mb-0">Here's what's happening in your organization today.</p>
+    </div>
+
+    <div class="text-secondary small">
+        <i class="fa-regular fa-calendar me-1"></i>
+        {% now "l, d F Y" %}
+    </div>
+</div>
+
+<!-- Statistics -->
+<div class="row g-4 mb-4">
+
+    <div class="col-xl-3 col-md-6">
+        <div class="content-card h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <p class="text-secondary small mb-2">Total Employees</p>
+                    <h3 class="fw-bold mb-1">{{ total_employees }}</h3>
+                    <span class="text-secondary small">Employee records</span>
+                </div>
+                <div class="rounded-3 bg-primary bg-opacity-10 text-primary p-3">
+                    <i class="fa-solid fa-users fa-xl"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-md-6">
+        <div class="content-card h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <p class="text-secondary small mb-2">Present Today</p>
+                    <h3 class="fw-bold mb-1">{{ present_today }}</h3>
+                    <span class="text-secondary small">Attendance records</span>
+                </div>
+                <div class="rounded-3 bg-success bg-opacity-10 text-success p-3">
+                    <i class="fa-solid fa-user-check fa-xl"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-md-6">
+        <div class="content-card h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <p class="text-secondary small mb-2">Pending Leaves</p>
+                    <h3 class="fw-bold mb-1">{{ pending_leaves }}</h3>
+                    <span class="text-secondary small">Awaiting approval</span>
+                </div>
+                <div class="rounded-3 bg-warning bg-opacity-10 text-warning p-3">
+                    <i class="fa-solid fa-calendar-minus fa-xl"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-md-6">
+        <div class="content-card h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <p class="text-secondary small mb-2">HR Policies</p>
+                    <h3 class="fw-bold mb-1">{{ active_policies }}</h3>
+                    <span class="text-secondary small">Uploaded documents</span>
+                </div>
+                <div class="rounded-3 bg-info bg-opacity-10 text-info p-3">
+                    <i class="fa-solid fa-file-shield fa-xl"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- Main Content -->
+<div class="row g-4">
+
+    <div class="col-lg-8">
+        <div class="content-card h-100">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <h5 class="fw-bold mb-1">Quick Access</h5>
+                    <p class="text-secondary small mb-0">Navigate your HR operations</p>
+                </div>
+                <i class="fa-solid fa-grid-2 text-primary"></i>
+            </div>
+
+            <div class="row g-3">
+
+                <div class="col-md-6">
+                    <a href="/employees/" class="text-decoration-none">
+                        <div class="border rounded-3 p-3 h-100 text-dark">
+                            <i class="fa-solid fa-users text-primary fa-xl mb-3"></i>
+                            <h6 class="fw-bold">Employees</h6>
+                            <p class="small text-secondary mb-0">Manage employee records and information.</p>
+                        </div>
+                    </a>
+                </div>
+
+                <div class="col-md-6">
+                    <a href="/attendance/" class="text-decoration-none">
+                        <div class="border rounded-3 p-3 h-100 text-dark">
+                            <i class="fa-solid fa-calendar-check text-success fa-xl mb-3"></i>
+                            <h6 class="fw-bold">Attendance</h6>
+                            <p class="small text-secondary mb-0">Track daily employee attendance.</p>
+                        </div>
+                    </a>
+                </div>
+
+                <div class="col-md-6">
+                    <a href="/leaves/" class="text-decoration-none">
+                        <div class="border rounded-3 p-3 h-100 text-dark">
+                            <i class="fa-solid fa-calendar-days text-warning fa-xl mb-3"></i>
+                            <h6 class="fw-bold">Leave Management</h6>
+                            <p class="small text-secondary mb-0">Review and manage leave requests.</p>
+                        </div>
+                    </a>
+                </div>
+
+                <div class="col-md-6">
+                    <a href="/policies/" class="text-decoration-none">
+                        <div class="border rounded-3 p-3 h-100 text-dark">
+                            <i class="fa-solid fa-file-shield text-info fa-xl mb-3"></i>
+                            <h6 class="fw-bold">HR Policies</h6>
+                            <p class="small text-secondary mb-0">Access company policy documents.</p>
+                        </div>
+                    </a>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- AI Assistant -->
+    <div class="col-lg-4">
+        <div class="content-card h-100">
+            <div class="rounded-3 p-3 mb-3 text-white"
+                 style="background:linear-gradient(135deg,#4f6df5,#7955d9);">
+                <i class="fa-solid fa-robot fa-2x mb-3"></i>
+                <h5 class="fw-bold">AI HR Assistant</h5>
+                <p class="small mb-0">Get answers to your HR policy questions with AI assistance.</p>
+            </div>
+
+            <h6 class="fw-bold">What can I help you with?</h6>
+
+            <div class="d-grid gap-2 mt-3">
+                <a href="/assistant/" class="btn btn-outline-primary">
+                    <i class="fa-solid fa-comments me-2"></i>Start a Conversation
+                </a>
+
+                <a href="/policies/" class="btn btn-light">
+                    <i class="fa-solid fa-file-lines me-2"></i>View HR Policies
+                </a>
+            </div>
+
+            <p class="text-secondary small mt-3 mb-0">
+                <i class="fa-solid fa-circle-info me-1"></i>
+                AI responses depend on uploaded active HR policies.
+            </p>
+        </div>
+    </div>
+
+</div>
+
+{% endblock %}
