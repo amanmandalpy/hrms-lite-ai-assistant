@@ -174,4 +174,69 @@
 
 </div>
 
+<!-- Recent Leave Requests -->
+<div class="content-card mt-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div>
+            <h5 class="fw-bold mb-1">Recent Leave Requests</h5>
+            <p class="text-secondary small mb-0">
+                Latest employee leave applications
+            </p>
+        </div>
+        <a href="/leaves/" class="btn btn-sm btn-outline-primary">
+            View All <i class="fa-solid fa-arrow-right ms-1"></i>
+        </a>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr class="text-secondary small">
+                    <th>EMPLOYEE</th>
+                    <th>LEAVE TYPE</th>
+                    <th>START DATE</th>
+                    <th>END DATE</th>
+                    <th>STATUS</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for leave in recent_leaves %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold">
+                            {{ leave.employee.user.get_full_name|default:leave.employee.user.username }}
+                        </div>
+                        <small class="text-secondary">
+                            {{ leave.employee.employee_id }}
+                        </small>
+                    </td>
+
+                    <td>{{ leave.get_leave_type_display }}</td>
+                    <td>{{ leave.start_date|date:"d M Y" }}</td>
+                    <td>{{ leave.end_date|date:"d M Y" }}</td>
+
+                    <td>
+                        {% if leave.status == "pending" %}
+                            <span class="badge bg-warning text-dark">Pending</span>
+                        {% elif leave.status == "approved" %}
+                            <span class="badge bg-success">Approved</span>
+                        {% elif leave.status == "rejected" %}
+                            <span class="badge bg-danger">Rejected</span>
+                        {% endif %}
+                    </td>
+                </tr>
+
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-secondary py-4">
+                        <i class="fa-regular fa-folder-open fa-2x mb-2 d-block"></i>
+                        No leave requests found.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
 {% endblock %}

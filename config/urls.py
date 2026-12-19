@@ -16,6 +16,22 @@ from drf_spectacular.views import (
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("", views.dashboard, name="dashboard"),
+    path("employees/", views.employee_list, name="employee_list"),
+    path(
+        "employees/create/",
+        views.employee_create,
+        name="employee_create",
+    ),
+    path(
+        "employees/<int:pk>/",
+        views.employee_detail,
+        name="employee_detail",
+    ),
+    path(
+        "employees/<int:pk>/edit/",
+        views.employee_update,
+        name="employee_update",
+    ),
     path("api/", include("employees.urls")),
     path("api/auth/token/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
     path("api/auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),

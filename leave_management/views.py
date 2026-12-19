@@ -5,11 +5,14 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 
+# from django.contrib.auth.models import Group
+
 from .models import LeaveRequest
 from .serializers import LeaveRequestSerializer
 from accounts.permissions import IsHRAdminOrManager
 from employees.models import Employee
 from rest_framework.exceptions import PermissionDenied
+
 
 class LeaveRequestViewSet(viewsets.ModelViewSet):
     serializer_class = LeaveRequestSerializer
@@ -33,14 +36,10 @@ class LeaveRequestViewSet(viewsets.ModelViewSet):
         return queryset.filter(employee__user=user)
 
     def perform_create(self, serializer):
-        employee = Employee.objects.filter(
-            user=self.request.user
-        ).first()
+        employee = Employee.objects.filter(user=self.request.user).first()
 
         if employee is None:
-            raise PermissionDenied(
-                "No employee profile found for this user."
-            )
+            raise PermissionDenied("No employee profile found for this user.")
 
         serializer.save(employee=employee)
 

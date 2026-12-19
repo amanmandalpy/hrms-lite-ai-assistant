@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+
+{% block title %}Employees | HRMS Lite{% endblock %}
+{% block page_heading %}Employee Management{% endblock %}
+
+{% block content %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h4 class="fw-bold mb-1">Employees</h4>
+        <p class="text-secondary mb-0">
+            Manage and view employee information.
+        </p>
+    </div>
+   {% if user.is_superuser %}
+    <a href="{% url 'employee_create' %}" class="btn btn-primary">
+        <i class="fa-solid fa-plus me-2"></i>
+        Add Employee
+    </a>
+{% endif %}
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="content-card h-100">
+            <div class="text-secondary small mb-2">Employees Found</div>
+            <h3 class="fw-bold mb-0">{{ total_employees }}</h3>
+        </div>
+    </div>
+</div>
+
+<div class="content-card mb-4">
+    <form method="get" class="row g-3 align-items-end">
+
+        <div class="col-lg-5">
+            <label class="form-label small fw-semibold">Search Employee</label>
+            <div class="input-group">
+                <span class="input-group-text bg-light">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                </span>
+                <input
+                    type="text"
+                    name="search"
+                    class="form-control"
+                    placeholder="Name, ID or designation..."
+                    value="{{ search }}"
+                >
+            </div>
+        </div>
+
+        <div class="col-lg-3">
+            <label class="form-label small fw-semibold">Department</label>
+            <select name="department" class="form-select">
+                <option value="">All Departments</option>
+                {% for department in departments %}
+                <option value="{{ department.id }}"
+                    {% if selected_department == department.id|stringformat:"s" %}selected{% endif %}>
+                    {{ department.name }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="col-lg-2">
+            <label class="form-label small fw-semibold">Status</label>
+            <select name="status" class="form-select">
+                <option value="">All Status</option>
+                <option value="active" {% if selected_status == "active" %}selected{% endif %}>Active</option>
+                <option value="inactive" {% if selected_status == "inactive" %}selected{% endif %}>Inactive</option>
+            </select>
+        </div>
+
+        <div class="col-lg-2 d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-grow-1">
+                Filter
+            </button>
+            <a href="{% url 'employee_list' %}" class="btn btn-light">
+                <i class="fa-solid fa-rotate-left"></i>
+            </a>
+        </div>
+
+    </form>
+</div>
+
+<div class="content-card">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0">Employee Directory</h5>
+        <span class="badge bg-light text-dark">
+            {{ total_employees }} Records
+        </span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead class="table-light">
+                <tr class="small text-secondary">
+                    <th>EMPLOYEE</th>
+                    <th>DEPARTMENT</th>
+                    <th>DESIGNATION</th>
+                    <th>PHONE</th>
+                    <th>JOINING DATE</th>
+                    <th>STATUS</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for employee in employees %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold">
+                            {{ employee.user.get_full_name|default:employee.user.username }}
+                        </div>
+                        <small class="text-secondary">
+                            <a href="{% url 'employee_detail' employee.pk %}"
+   class="fw-semibold text-decoration-none">
+    {{ employee.employee_id }}
+</a>
+                        </small>
+                    </td>
+
+                    <td>{{ employee.department.name }}</td>
+                    <td>{{ employee.designation }}</td>
+                    <td>{{ employee.phone|default:"—" }}</td>
+                    <td>{{ employee.date_of_joining|date:"d M Y" }}</td>
+
+                    <td>
+                        {% if employee.status == "active" %}
+                        <span class="badge bg-success-subtle text-success">Active</span>
+                        {% else %}
+                        <span class="badge bg-danger-subtle text-danger">Inactive</span>
+                        {% endif %}
+                    </td>
+                </tr>
+
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center py-5">
+                        <i class="fa-solid fa-users fa-2x text-secondary mb-3"></i>
+                        <h6 class="fw-semibold">No employees found</h6>
+                        <p class="text-secondary small mb-0">
+                            Try changing your search or filters.
+                        </p>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% endblock %}
