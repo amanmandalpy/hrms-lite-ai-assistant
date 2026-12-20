@@ -1,0 +1,181 @@
+
+{% extends "base.html" %}
+
+{% block title %}Attendance | HRMS Lite{% endblock %}
+{% block page_heading %}Attendance Management{% endblock %}
+
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div>
+        <h4 class="fw-bold mb-1">Attendance Records</h4>
+        <p class="text-secondary mb-0">Monitor employee attendance and daily status.</p>
+    </div>
+    {% if is_hr_manager %}
+    <a href="{% url 'attendance_create' %}" class="btn btn-primary">
+    <i class="fa-solid fa-plus me-1"></i> Mark Attendance
+</a>
+    {% endif %}
+</div>
+
+
+<div class="row g-3 mb-4">
+
+    <div class="col-md-3">
+        <div class="content-card h-100">
+            <div class="text-secondary small">Present Today</div>
+            <h3 class="fw-bold text-success mb-0">{{ present_today }}</h3>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="content-card h-100">
+            <div class="text-secondary small">Absent Today</div>
+            <h3 class="fw-bold text-danger mb-0">{{ absent_today }}</h3>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="content-card h-100">
+            <div class="text-secondary small">Half Day Today</div>
+            <h3 class="fw-bold text-warning mb-0">{{ half_day_today }}</h3>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="content-card h-100">
+            <div class="text-secondary small">Work From Home</div>
+            <h3 class="fw-bold text-info mb-0">{{ work_from_home_today }}</h3>
+        </div>
+    </div>
+
+</div>
+
+
+<div class="content-card mb-4">
+    <form method="get" class="row g-3 align-items-end">
+
+        <div class="col-md-4">
+            <label class="form-label fw-semibold">Search Employee</label>
+            <input type="text"
+                   name="search"
+                   class="form-control"
+                   placeholder="Name or Employee ID"
+                   value="{{ search }}">
+        </div>
+
+        <div class="col-md-3">
+            <label class="form-label fw-semibold">Date</label>
+            <input type="date"
+                   name="date"
+                   class="form-control"
+                   value="{{ selected_date }}">
+        </div>
+
+        <div class="col-md-3">
+            <label class="form-label fw-semibold">Status</label>
+            <select name="status" class="form-select">
+                <option value="">All Status</option>
+                <option value="present" {% if selected_status == "present" %}selected{% endif %}>Present</option>
+                <option value="absent" {% if selected_status == "absent" %}selected{% endif %}>Absent</option>
+                <option value="half_day" {% if selected_status == "half_day" %}selected{% endif %}>Half Day</option>
+                <option value="work_from_home" {% if selected_status == "work_from_home" %}selected{% endif %}>Work From Home</option>
+            </select>
+        </div>
+
+        <div class="col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-primary w-100">
+                <i class="fa-solid fa-filter"></i>
+            </button>
+            <a href="{% url 'attendance_list' %}" class="btn btn-outline-secondary">
+                <i class="fa-solid fa-rotate-left"></i>
+            </a>
+        </div>
+
+    </form>
+</div>
+
+<div class="content-card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+
+            <thead>
+                <tr>
+                    <th>Employee</th>
+                    <th>Employee ID</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                    <th>Check In</th>
+                    <th>Check Out</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for record in attendance_records %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold">
+                            {{ record.employee.user.get_full_name|default:record.employee.user.username }}
+                        </div>
+                        <small class="text-secondary">
+                            {{ record.employee.designation }}
+                        </small>
+                    </td>
+
+                    <td>{{ record.employee.employee_id }}</td>
+                    <td>{{ record.date|date:"d M Y" }}</td>
+
+                    <td>
+                        {% if record.status == "present" %}
+                            <span class="badge bg-success">Present</span>
+                        {% elif record.status == "absent" %}
+                            <span class="badge bg-danger">Absent</span>
+                        {% elif record.status == "half_day" %}
+                            <span class="badge bg-warning text-dark">Half Day</span>
+                        {% elif record.status == "work_from_home" %}
+                            <span class="badge bg-info text-dark">Work From Home</span>
+                        {% endif %}
+                    </td>
+
+                    <td>{{ record.check_in|date:"h:i A"|default:"—" }}</td>
+                    <td>{{ record.check_out|date:"h:i A"|default:"—" }}</td>
+                    
+<td>
+    {% if is_hr_manager %}
+        <div class="d-flex gap-2">
+            <a href="{% url 'attendance_update' record.pk %}"
+               class="btn btn-sm btn-outline-primary">
+                <i class="fa-solid fa-pen"></i> Edit
+            </a>
+
+            <a href="{% url 'attendance_delete' record.pk %}"
+               class="btn btn-sm btn-outline-danger">
+                <i class="fa-solid fa-trash"></i> Delete
+            </a>
+        </div>
+    {% else %}
+        <span class="text-secondary">—</span>
+    {% endif %}
+</td>
+
+                </tr>
+
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center py-5">
+                        <i class="fa-solid fa-calendar-xmark fa-2x text-secondary mb-3"></i>
+                        <h6 class="fw-semibold">No attendance records found</h6>
+                        <p class="text-secondary small mb-0">
+                            Attendance records will appear here.
+                        </p>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+
+        </table>
+    </div>
+</div>
+
+{% endblock %}

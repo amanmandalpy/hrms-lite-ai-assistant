@@ -12,6 +12,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.shortcuts import redirect
 from django.shortcuts import get_object_or_404
+from attendance.forms import AttendanceForm
 
 
 from employees.forms import EmployeeCreateForm, EmployeeUpdateForm
@@ -246,4 +247,193 @@ def employee_update(request, pk):
             "form": form,
             "employee": employee,
         },
+    )
+
+
+@login_required(login_url="/admin/login/")
+def attendance_list(request):
+    user = request.user
+    today = timezone.localdate()
+
+    attendance_records = Attendance.objects.select_related(
+        "employee",
+        "employee__user",
+        "recorded_by",
+    )
+
+    is_hr_manager = (
+        user.is_superuser
+        or user.groups.filter(name__in=["HR Admin", "Manager"]).exists()
+    )
+
+    if not is_hr_manager:
+        attendance_records = attendance_records.filter(employee__user=user)
+
+    search = request.GET.get("search", "").strip()
+    selected_date = request.GET.get("date", "").strip()
+    selected_status = request.GET.get("status", "").strip()
+
+    if search:
+        attendance_records = attendance_records.filter(
+            Q(employee__employee_id__icontains=search)
+            | Q(employee__user__first_name__icontains=search)
+            | Q(employee__user__last_name__icontains=search)
+            | Q(employee__user__username__icontains=search)
+        )
+
+    if selected_date:
+        attendance_records = attendance_records.filter(date=selected_date)
+
+    if selected_status:
+        attendance_records = attendance_records.filter(status=selected_status)
+
+        today = timezone.localdate()
+
+    today_records = Attendance.objects.filter(date=today)
+
+    if not is_hr_manager:
+        today_records = today_records.filter(employee__user=user)
+
+    present_today = today_records.filter(
+        status=Attendance.AttendanceStatus.PRESENT
+    ).count()
+
+    absent_today = today_records.filter(
+        status=Attendance.AttendanceStatus.ABSENT
+    ).count()
+
+    half_day_today = today_records.filter(
+        status=Attendance.AttendanceStatus.HALF_DAY
+    ).count()
+
+    work_from_home_today = today_records.filter(
+        status=Attendance.AttendanceStatus.WORK_FROM_HOME
+    ).count()
+
+    context = {
+        "attendance_records": attendance_records,
+        "search": search,
+        "selected_date": selected_date,
+        "selected_status": selected_status,
+        "total_records": attendance_records.count(),
+        "is_hr_manager": is_hr_manager,
+        "present_today": present_today,
+        "absent_today": absent_today,
+        "half_day_today": half_day_today,
+        "work_from_home_today": work_from_home_today,
+    }
+
+    return render(
+        request,
+        "attendance/list.html",
+        context,
+    )
+
+
+@login_required(login_url="/admin/login/")
+def attendance_create(request):
+    user = request.user
+
+    is_hr_manager = (
+        user.is_superuser
+        or user.groups.filter(name__in=["HR Admin", "Manager"]).exists()
+    )
+
+    if not is_hr_manager:
+        raise PermissionDenied
+
+    if request.method == "POST":
+        form = AttendanceForm(request.POST)
+
+        if form.is_valid():
+            attendance = form.save(commit=False)
+            attendance.recorded_by = user
+
+            try:
+                attendance.save()
+                messages.success(request, "Attendance marked successfully.")
+                return redirect("attendance_list")
+
+            except Exception:
+                form.add_error(
+                    None, "Attendance for this employee and date may already exist."
+                )
+    else:
+        form = AttendanceForm()
+
+    return render(
+        request,
+        "attendance/create.html",
+        {"form": form},
+    )
+
+
+@login_required(login_url="/admin/login/")
+def attendance_update(request, pk):
+    user = request.user
+
+    is_hr_manager = (
+        user.is_superuser
+        or user.groups.filter(name__in=["HR Admin", "Manager"]).exists()
+    )
+
+    if not is_hr_manager:
+        raise PermissionDenied
+
+    attendance = get_object_or_404(
+        Attendance.objects.select_related("employee", "employee__user"),
+        pk=pk,
+    )
+
+    if request.method == "POST":
+        form = AttendanceForm(request.POST, instance=attendance)
+
+        if form.is_valid():
+            try:
+                form.save()
+                messages.success(request, "Attendance updated successfully.")
+                return redirect("attendance_list")
+
+            except Exception:
+                form.add_error(
+                    None,
+                    "Unable to update attendance. Please check the submitted data.",
+                )
+    else:
+        form = AttendanceForm(instance=attendance)
+
+    return render(
+        request,
+        "attendance/edit.html",
+        {
+            "form": form,
+            "attendance": attendance,
+        },
+    )
+
+
+@login_required(login_url="/admin/login/")
+def attendance_delete(request, pk):
+    user = request.user
+
+    is_hr_manager = (
+        user.is_superuser
+        or user.groups.filter(name__in=["HR Admin", "Manager"]).exists()
+    )
+
+    if not is_hr_manager:
+        raise PermissionDenied
+
+    attendance = get_object_or_404(Attendance, pk=pk)
+
+    if request.method == "POST":
+        attendance.delete()
+
+        messages.success(request, "Attendance record deleted successfully.")
+        return redirect("attendance_list")
+
+    return render(
+        request,
+        "attendance/delete.html",
+        {"attendance": attendance},
     )

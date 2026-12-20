@@ -1,0 +1,83 @@
+
+{% extends "base.html" %}
+
+{% block title %}Edit Attendance | HRMS Lite{% endblock %}
+{% block page_heading %}Edit Attendance{% endblock %}
+
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div>
+        <h4 class="fw-bold mb-1">Edit Attendance Record</h4>
+        <p class="text-secondary mb-0">
+            Update attendance for {{ attendance.employee.employee_id }}.
+        </p>
+    </div>
+
+    <a href="{% url 'attendance_list' %}" class="btn btn-outline-secondary">
+        <i class="fa-solid fa-arrow-left me-1"></i> Back to Attendance
+    </a>
+</div>
+
+<div class="content-card">
+    <form method="post">
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+            <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <div class="row g-3">
+            {% for field in form %}
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold">
+                        {{ field.label }}
+                    </label>
+
+                    {{ field }}
+
+                    {% for error in field.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                    {% endfor %}
+                </div>
+            {% endfor %}
+        </div>
+
+        <hr class="my-4">
+
+        <div class="d-flex justify-content-end gap-2">
+            <a href="{% url 'attendance_list' %}"
+               class="btn btn-outline-secondary">Cancel</a>
+
+            <button type="submit" class="btn btn-primary">
+                <i class="fa-solid fa-floppy-disk me-1"></i>
+                Update Attendance
+            </button>
+        </div>
+    </form>
+</div>
+
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.content-card input,
+.content-card select,
+.content-card textarea {
+    display: block;
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    background: #fff;
+}
+
+.content-card input:focus,
+.content-card select:focus,
+.content-card textarea:focus {
+    border-color: #0d6efd;
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.12);
+}
+</style>
+{% endblock %}

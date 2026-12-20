@@ -1,0 +1,120 @@
+
+{% extends "base.html" %}
+
+{% block title %}Mark Attendance | HRMS Lite{% endblock %}
+{% block page_heading %}Mark Attendance{% endblock %}
+
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div>
+        <h4 class="fw-bold mb-1">Mark Employee Attendance</h4>
+        <p class="text-secondary mb-0">Record an employee's daily attendance.</p>
+    </div>
+
+    <a href="{% url 'attendance_list' %}" class="btn btn-outline-secondary">
+        <i class="fa-solid fa-arrow-left me-1"></i> Back to Attendance
+    </a>
+</div>
+
+<div class="content-card">
+    <form method="post">
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+            <div class="alert alert-danger">
+                {{ form.non_field_errors }}
+            </div>
+        {% endif %}
+
+        <div class="row g-3">
+
+            <div class="col-md-6">
+                <label class="form-label fw-semibold">Employee *</label>
+                {{ form.employee }}
+                {% for error in form.employee.errors %}
+                    <div class="text-danger small">{{ error }}</div>
+                {% endfor %}
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label fw-semibold">Attendance Date *</label>
+                {{ form.date }}
+                {% for error in form.date.errors %}
+                    <div class="text-danger small">{{ error }}</div>
+                {% endfor %}
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label fw-semibold">Attendance Status *</label>
+                {{ form.status }}
+                {% for error in form.status.errors %}
+                    <div class="text-danger small">{{ error }}</div>
+                {% endfor %}
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label fw-semibold">Check In</label>
+                {{ form.check_in }}
+                {% for error in form.check_in.errors %}
+                    <div class="text-danger small">{{ error }}</div>
+                {% endfor %}
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label fw-semibold">Check Out</label>
+                {{ form.check_out }}
+                {% for error in form.check_out.errors %}
+                    <div class="text-danger small">{{ error }}</div>
+                {% endfor %}
+            </div>
+
+            <div class="col-12">
+                <label class="form-label fw-semibold">Notes</label>
+                {{ form.notes }}
+                {% for error in form.notes.errors %}
+                    <div class="text-danger small">{{ error }}</div>
+                {% endfor %}
+            </div>
+
+        </div>
+
+        <hr class="my-4">
+
+        <div class="d-flex justify-content-end gap-2">
+            <a href="{% url 'attendance_list' %}" class="btn btn-outline-secondary">
+                Cancel
+            </a>
+
+            <button type="submit" class="btn btn-primary">
+                <i class="fa-solid fa-check me-1"></i> Save Attendance
+            </button>
+        </div>
+
+    </form>
+</div>
+
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.content-card input,
+.content-card select,
+.content-card textarea {
+    display: block;
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    background: #fff;
+}
+
+.content-card input:focus,
+.content-card select:focus,
+.content-card textarea:focus {
+    border-color: #0d6efd;
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.12);
+}
+</style>
+{% endblock %}

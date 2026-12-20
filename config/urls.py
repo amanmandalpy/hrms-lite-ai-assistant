@@ -17,6 +17,22 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("", views.dashboard, name="dashboard"),
     path("employees/", views.employee_list, name="employee_list"),
+    path("attendance/", views.attendance_list, name="attendance_list"),
+    path(
+        "attendance/create/",
+        views.attendance_create,
+        name="attendance_create",
+    ),
+    path(
+        "attendance/<int:pk>/edit/",
+        views.attendance_update,
+        name="attendance_update",
+    ),
+    path(
+        "attendance/<int:pk>/delete/",
+        views.attendance_delete,
+        name="attendance_delete",
+    ),
     path(
         "employees/create/",
         views.employee_create,
