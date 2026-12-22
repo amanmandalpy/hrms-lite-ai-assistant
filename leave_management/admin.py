@@ -3,6 +3,7 @@ from .models import LeaveRequest
 
 # Register your models here.
 
+
 @admin.register(LeaveRequest)
 class LeaveRequestAdmin(admin.ModelAdmin):
     list_display = (
@@ -17,7 +18,9 @@ class LeaveRequestAdmin(admin.ModelAdmin):
 
     list_filter = ("status", "leave_type", "start_date")
     search_fields = (
-        "employee_employee_id",
-        "employee_user_username",
+        "employee__employee_id",
+        "employee__user__username",
+        "employee__user__first_name",
+        "employee__user__last_name",
     )
     readonly_fields = ("created_at", "updated_at")

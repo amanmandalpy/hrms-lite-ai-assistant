@@ -3,6 +3,7 @@ from . import views
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import path, include
+from django.contrib.auth import views as auth_views
 from rest_framework_simplejwt.views import (
     TokenObtainPairView,
     TokenRefreshView,
@@ -16,6 +17,7 @@ from drf_spectacular.views import (
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("", views.dashboard, name="dashboard"),
+    path("", include("accounts.urls")),
     path("employees/", views.employee_list, name="employee_list"),
     path("attendance/", views.attendance_list, name="attendance_list"),
     path(
@@ -64,6 +66,13 @@ urlpatterns = [
         "api/redoc/",
         SpectacularRedocView.as_view(url_name="schema"),
         name="redoc",
+    ),
+    path("leaves/", views.leave_list, name="leave_list"),
+    path("leaves/apply/", views.leave_create, name="leave_create"),
+    path(
+        "leaves/<int:pk>/review/",
+        views.leave_review,
+        name="leave_review",
     ),
 ]
 if settings.DEBUG:

@@ -1,0 +1,239 @@
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container-fluid py-4">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold">Leave Management</h2>
+            <p class="text-muted mb-0">Manage and track leave requests</p>
+        </div>
+
+        <a href="{% url 'leave_create' %}" class="btn btn-primary">
+            <i class="fas fa-plus me-2"></i>Apply Leave
+        </a>
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="row g-3 mb-4">
+
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0">
+                <div class="card-body">
+                    <p class="text-muted mb-1">Total Leaves</p>
+                    <h3>{{ total_leaves }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0">
+                <div class="card-body">
+                    <p class="text-muted mb-1">Pending</p>
+                    <h3 class="text-warning">{{ pending_leaves }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0">
+                <div class="card-body">
+                    <p class="text-muted mb-1">Approved</p>
+                    <h3 class="text-success">{{ approved_leaves }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0">
+                <div class="card-body">
+                    <p class="text-muted mb-1">Rejected</p>
+                    <h3 class="text-danger">{{ rejected_leaves }}</h3>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Filters -->
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body">
+            <form method="GET" class="row g-3">
+
+                <div class="col-md-4">
+                    <input
+                        type="text"
+                        name="search"
+                        class="form-control"
+                        placeholder="Search employee..."
+                        value="{{ search }}"
+                    >
+                </div>
+
+                <div class="col-md-3">
+                    <select name="status" class="form-select">
+                        <option value="">All Status</option>
+                        {% for value, label in leave_status_choices %}
+                        <option value="{{ value }}"
+                            {% if selected_status == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <select name="leave_type" class="form-select">
+                        <option value="">All Leave Types</option>
+                        {% for value, label in leave_type_choices %}
+                        <option value="{{ value }}"
+                            {% if selected_leave_type == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-md-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">
+                        Filter
+                    </button>
+                    <a href="{% url 'leave_list' %}" class="btn btn-outline-secondary">
+                        Reset
+                    </a>
+                </div>
+
+            </form>
+        </div>
+    </div>
+
+    <!-- Leave Table -->
+    <div class="card shadow-sm border-0">
+        <div class="card-body">
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+
+                    <thead class="table-light">
+                        <tr>
+                            <th>Employee</th>
+                            <th>Leave Type</th>
+                            <th>Start Date</th>
+                            <th>End Date</th>
+                            <th>Reason</th>
+                            <th>Status</th>
+                            <th>Applied On</th>
+
+                            {% if is_hr_manager %}
+                            <th>Actions</th>
+                            {% endif %}
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for leave in leave_requests %}
+                        <tr>
+                            <td>
+                                <strong>
+                                    {{ leave.employee.user.get_full_name|default:leave.employee.user.username }}
+                                </strong>
+                                <br>
+                                <small class="text-muted">
+                                    {{ leave.employee.employee_id }}
+                                </small>
+                            </td>
+
+                            <td>{{ leave.get_leave_type_display }}</td>
+                            <td>{{ leave.start_date|date:"d M Y" }}</td>
+                            <td>{{ leave.end_date|date:"d M Y" }}</td>
+                            <td>{{ leave.reason|truncatechars:40 }}</td>
+
+                            <td>
+                                {% if leave.status == "pending" %}
+                                    <span class="badge bg-warning text-dark">Pending</span>
+                                {% elif leave.status == "approved" %}
+                                    <span class="badge bg-success">Approved</span>
+                                {% elif leave.status == "rejected" %}
+                                    <span class="badge bg-danger">Rejected</span>
+                                {% endif %}
+                            </td>
+
+                            <td>{{ leave.created_at|date:"d M Y" }}</td>
+
+                            {% if is_hr_manager %}
+                            <td>
+                                {% if leave.status == "pending" %}
+
+                                <form
+                                    method="POST"
+                                    action="{% url 'leave_review' leave.pk %}"
+                                    class="d-flex flex-column gap-2"
+                                >
+                                    {% csrf_token %}
+
+                                    <input
+                                        type="text"
+                                        name="review_comment"
+                                        class="form-control form-control-sm"
+                                        placeholder="Review comment"
+                                        maxlength="250"
+                                    >
+
+                                    <div class="d-flex gap-2">
+                                        <button
+                                            type="submit"
+                                            name="action"
+                                            value="approve"
+                                            class="btn btn-success btn-sm"
+                                        >
+                                            <i class="fas fa-check me-1"></i>
+                                            Approve
+                                        </button>
+
+                                        <button
+                                            type="submit"
+                                            name="action"
+                                            value="reject"
+                                            class="btn btn-danger btn-sm"
+                                        >
+                                            <i class="fas fa-times me-1"></i>
+                                            Reject
+                                        </button>
+                                    </div>
+                                </form>
+
+                                {% else %}
+                                    <span class="text-muted">
+                                        Reviewed
+                                    </span>
+                                    {% if leave.review_comment %}
+                                        <br>
+                                        <small>{{ leave.review_comment }}</small>
+                                    {% endif %}
+                                {% endif %}
+                            </td>
+                            {% endif %}
+
+                        </tr>
+
+                        {% empty %}
+                        <tr>
+                            <td
+                                colspan="{% if is_hr_manager %}8{% else %}7{% endif %}"
+                                class="text-center py-5 text-muted"
+                            >
+                                No leave requests found.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+
+                </table>
+            </div>
+
+        </div>
+    </div>
+
+</div>
+{% endblock %}

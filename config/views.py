@@ -4,6 +4,7 @@ from django.contrib.auth.decorators import login_required
 from employees.models import Employee, Department
 from attendance.models import Attendance
 from leave_management.models import LeaveRequest
+from leave_management.forms import LeaveRequestForm
 from ai_assistant.models import PolicyDocument
 from django.db.models import Q
 from django.contrib import messages
@@ -18,7 +19,7 @@ from attendance.forms import AttendanceForm
 from employees.forms import EmployeeCreateForm, EmployeeUpdateForm
 
 
-@login_required(login_url="/admin/login/")
+@login_required
 def dashboard(request):
     today = timezone.localdate()
     user = request.user
@@ -63,7 +64,7 @@ def dashboard(request):
     return render(request, "dashboard.html", context)
 
 
-@login_required(login_url="/admin/login/")
+@login_required
 def employee_list(request):
     user = request.user
 
@@ -111,7 +112,7 @@ def employee_list(request):
     return render(request, "employees/list.html", context)
 
 
-@login_required(login_url="/admin/login/")
+@login_required
 def employee_create(request):
     user = request.user
 
@@ -161,7 +162,7 @@ def employee_create(request):
     )
 
 
-@login_required(login_url="/admin/login/")
+@login_required
 def employee_detail(request, pk):
     user = request.user
 
@@ -191,7 +192,7 @@ def employee_detail(request, pk):
     )
 
 
-@login_required(login_url="/admin/login/")
+@login_required
 def employee_update(request, pk):
     user = request.user
 
@@ -250,7 +251,7 @@ def employee_update(request, pk):
     )
 
 
-@login_required(login_url="/admin/login/")
+@login_required
 def attendance_list(request):
     user = request.user
     today = timezone.localdate()
@@ -330,7 +331,7 @@ def attendance_list(request):
     )
 
 
-@login_required(login_url="/admin/login/")
+@login_required
 def attendance_create(request):
     user = request.user
 
@@ -368,7 +369,7 @@ def attendance_create(request):
     )
 
 
-@login_required(login_url="/admin/login/")
+@login_required
 def attendance_update(request, pk):
     user = request.user
 
@@ -412,7 +413,7 @@ def attendance_update(request, pk):
     )
 
 
-@login_required(login_url="/admin/login/")
+@login_required
 def attendance_delete(request, pk):
     user = request.user
 
@@ -437,3 +438,145 @@ def attendance_delete(request, pk):
         "attendance/delete.html",
         {"attendance": attendance},
     )
+
+
+@login_required
+def leave_list(request):
+    user = request.user
+
+    is_hr_manager = (
+        user.is_superuser
+        or user.groups.filter(name__in=["HR Admin", "Manager"]).exists()
+    )
+
+    leave_requests = LeaveRequest.objects.select_related(
+        "employee",
+        "employee__user",
+        "reviewed_by",
+    )
+
+    if not is_hr_manager:
+        leave_requests = leave_requests.filter(employee__user=user)
+
+    search = request.GET.get("search", "").strip()
+    selected_status = request.GET.get("status", "").strip()
+    selected_leave_type = request.GET.get("leave_type", "").strip()
+
+    if search:
+        leave_requests = leave_requests.filter(
+            Q(employee__employee_id__icontains=search)
+            | Q(employee__user__first_name__icontains=search)
+            | Q(employee__user__last_name__icontains=search)
+            | Q(employee__user__username__icontains=search)
+        )
+
+    if selected_status:
+        leave_requests = leave_requests.filter(status=selected_status)
+
+    if selected_leave_type:
+        leave_requests = leave_requests.filter(leave_type=selected_leave_type)
+
+    context = {
+        "leave_requests": leave_requests,
+        "is_hr_manager": is_hr_manager,
+        "search": search,
+        "selected_status": selected_status,
+        "selected_leave_type": selected_leave_type,
+        "total_leaves": leave_requests.count(),
+        "pending_leaves": leave_requests.filter(
+            status=LeaveRequest.LeaveStatus.PENDING
+        ).count(),
+        "approved_leaves": leave_requests.filter(
+            status=LeaveRequest.LeaveStatus.APPROVED
+        ).count(),
+        "rejected_leaves": leave_requests.filter(
+            status=LeaveRequest.LeaveStatus.REJECTED
+        ).count(),
+        "leave_status_choices": LeaveRequest.LeaveStatus.choices,
+        "leave_type_choices": LeaveRequest.LeaveType.choices,
+    }
+
+    return render(request, "leaves/list.html", context)
+
+
+@login_required
+def leave_create(request):
+    employee = Employee.objects.filter(user=request.user).first()
+
+    if employee is None:
+        raise PermissionDenied("No employee profile found.")
+
+    if request.method == "POST":
+        form = LeaveRequestForm(request.POST)
+
+        if form.is_valid():
+            leave_request = form.save(commit=False)
+            leave_request.employee = employee
+            leave_request.status = LeaveRequest.LeaveStatus.PENDING
+            leave_request.save()
+
+            messages.success(request, "Leave request submitted successfully.")
+
+            return redirect("leave_list")
+    else:
+        form = LeaveRequestForm()
+
+    return render(
+        request,
+        "leaves/create.html",
+        {"form": form},
+    )
+
+
+from django.views.decorators.http import require_POST
+
+
+@login_required
+@require_POST
+def leave_review(request, pk):
+    user = request.user
+
+    is_hr_manager = (
+        user.is_superuser
+        or user.groups.filter(name__in=["HR Admin", "Manager"]).exists()
+    )
+
+    if not is_hr_manager:
+        raise PermissionDenied("You do not have permission to review leave requests.")
+
+    leave_request = get_object_or_404(LeaveRequest, pk=pk)
+
+    if leave_request.status != LeaveRequest.LeaveStatus.PENDING:
+        messages.error(request, "Only pending leave requests can be reviewed.")
+        return redirect("leave_list")
+
+    action = request.POST.get("action")
+    review_comment = request.POST.get("review_comment", "").strip()
+
+    if action == "approve":
+        leave_request.status = LeaveRequest.LeaveStatus.APPROVED
+
+    elif action == "reject":
+        leave_request.status = LeaveRequest.LeaveStatus.REJECTED
+
+    else:
+        messages.error(request, "Invalid review action.")
+        return redirect("leave_list")
+
+    leave_request.reviewed_by = user
+    leave_request.reviewed_at = timezone.now()
+    leave_request.review_comment = review_comment
+
+    leave_request.save(
+        update_fields=[
+            "status",
+            "reviewed_by",
+            "reviewed_at",
+            "review_comment",
+            "updated_at",
+        ]
+    )
+
+    messages.success(request, f"Leave request {action}d successfully.")
+
+    return redirect("leave_list")
