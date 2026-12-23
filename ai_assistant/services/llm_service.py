@@ -16,8 +16,13 @@ class GeminiService:
         if not api_key:
             raise GeminiServiceError("Gemini API key is not configured.")
 
-        self.client = genai.Client(api_key=api_key)
         self.model = settings.GEMINI_MODEL
+
+        try:
+            self.client = genai.Client(api_key=api_key)
+
+        except Exception as exc:
+            raise GeminiServiceError("Unable to initialize Gemini client.") from exc
 
     def generate_response(
         self,
