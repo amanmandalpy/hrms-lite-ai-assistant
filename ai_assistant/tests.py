@@ -1,10 +1,12 @@
 import tempfile
-
+from datetime import date, timedelta
+from employees.models import Employee, Department
 from django.test import override_settings
 from unittest.mock import patch
 from .services.llm_service import GeminiService, GeminiServiceError
 from django.test import TestCase
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.urls import reverse
 from django.core.files.uploadedfile import SimpleUploadedFile
 
@@ -16,6 +18,12 @@ from .models import (
     ChatMessage,
     PolicyDocument,
     PolicyCategory,
+    PolicyVersion,
+    PolicyAcknowledgement,
+)
+from .services.policy_service import (
+    refresh_policy_lifecycle,
+    get_active_policy_context,
 )
 
 User = get_user_model()
@@ -503,6 +511,9 @@ class PolicyDocumentPermissionAPITests(APITestCase):
             is_staff=True,
         )
 
+        hr_admin_group, _ = Group.objects.get_or_create(name="HR Admin")
+        self.admin.groups.add(hr_admin_group)
+
         self.policy_list_url = reverse("policy-document-list")
 
     def test_employee_cannot_upload_policy(self):
@@ -604,7 +615,17 @@ class PolicyDocumentPermissionAPITests(APITestCase):
             file="hr_policies/active.txt",
             extracted_text="Active policy content",
             uploaded_by=self.admin,
+            status=PolicyDocument.Status.ACTIVE,
             is_active=True,
+        )
+
+        PolicyVersion.objects.create(
+            policy=active_policy,
+            version_number=1,
+            file="hr_policies/active.txt",
+            extracted_text="Active policy content",
+            created_by=self.admin,
+            status=PolicyVersion.Status.ACTIVE,
         )
 
         PolicyDocument.objects.create(
@@ -638,7 +659,17 @@ class PolicyDocumentPermissionAPITests(APITestCase):
             file="hr_policies/attendance.txt",
             extracted_text="Attendance policy content.",
             uploaded_by=self.admin,
+            status=PolicyDocument.Status.ACTIVE,
             is_active=True,
+        )
+
+        PolicyVersion.objects.create(
+            policy=policy,
+            version_number=1,
+            file="hr_policies/attendance.txt",
+            extracted_text="Attendance policy content.",
+            created_by=self.admin,
+            status=PolicyVersion.Status.ACTIVE,
         )
 
         self.client.force_authenticate(user=self.employee)
@@ -743,3 +774,641 @@ class PolicyDocumentPermissionAPITests(APITestCase):
             policy.extracted_text,
             "Leave policy content",
         )
+
+
+class PolicyLifecycleAPITests(APITestCase):
+
+    def setUp(self):
+        self.temp_media = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_media.cleanup)
+
+        self.settings_override = override_settings(MEDIA_ROOT=self.temp_media.name)
+        self.settings_override.enable()
+        self.addCleanup(self.settings_override.disable)
+
+        self.admin = User.objects.create_user(
+            username="lifecycle_admin",
+            password="TestPass123!",
+            is_staff=True,
+        )
+        hr_group, _ = Group.objects.get_or_create(name="HR Admin")
+        self.admin.groups.add(hr_group)
+
+        self.employee_user = User.objects.create_user(
+            username="lifecycle_employee",
+            password="TestPass123!",
+        )
+
+        self.department = Department.objects.create(name="Lifecycle Department")
+
+        self.employee = Employee.objects.create(
+            user=self.employee_user,
+            employee_id="EMP-LC-001",
+            department=self.department,
+            designation="Software Engineer",
+            date_of_joining=date.today(),
+            status=Employee.EmploymentStatus.ACTIVE,
+        )
+
+        self.category = PolicyCategory.objects.create(
+            name="Lifecycle Category",
+            description="Policy lifecycle tests",
+        )
+
+        self.policy = PolicyDocument.objects.create(
+            title="Lifecycle Test Policy",
+            category=self.category,
+            file="hr_policies/legacy.txt",
+            uploaded_by=self.admin,
+            status=PolicyDocument.Status.DRAFT,
+            is_active=False,
+        )
+
+        self.version = PolicyVersion.objects.create(
+            policy=self.policy,
+            version_number=1,
+            file="hr_policies/versions/v1.txt",
+            extracted_text="Original policy content.",
+            created_by=self.admin,
+            status=PolicyVersion.Status.DRAFT,
+            effective_date=date.today(),
+            expiry_date=date.today() + timedelta(days=30),
+        )
+
+        self.policy_detail_url = reverse(
+            "policy-document-detail",
+            kwargs={"pk": self.policy.pk},
+        )
+
+    def create_version(self, version_number, effective_date=None):
+        return PolicyVersion.objects.create(
+            policy=self.policy,
+            version_number=version_number,
+            file=f"hr_policies/versions/v{version_number}.txt",
+            extracted_text=f"Policy content version {version_number}.",
+            created_by=self.admin,
+            status=PolicyVersion.Status.DRAFT,
+            effective_date=effective_date or date.today(),
+            expiry_date=date.today() + timedelta(days=60),
+        )
+
+    def publish(self, version):
+        return self.client.post(
+            reverse(
+                "policy-document-publish",
+                kwargs={"pk": self.policy.pk},
+            ),
+            {"version_id": version.pk},
+            format="multipart",
+        )
+
+    def test_admin_can_create_policy_version(self):
+        self.client.force_authenticate(user=self.admin)
+
+        uploaded_file = SimpleUploadedFile(
+            "policy_v2.txt",
+            b"Updated policy content.",
+            content_type="text/plain",
+        )
+
+        response = self.client.post(
+            reverse(
+                "policy-document-create-version",
+                kwargs={"pk": self.policy.pk},
+            ),
+            {"file": uploaded_file},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+        self.assertEqual(
+            PolicyVersion.objects.filter(policy=self.policy).count(),
+            2,
+        )
+
+        created_version = PolicyVersion.objects.get(
+            policy=self.policy,
+            version_number=2,
+        )
+
+        self.assertEqual(
+            created_version.status,
+            PolicyVersion.Status.DRAFT,
+        )
+
+        self.assertEqual(
+            created_version.effective_date,
+            date.today(),
+        )
+
+    def test_employee_cannot_create_policy_version(self):
+        self.client.force_authenticate(user=self.employee_user)
+
+        response = self.client.post(
+            reverse(
+                "policy-document-create-version",
+                kwargs={"pk": self.policy.pk},
+            ),
+            {},
+            format="multipart",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_admin_can_publish_version_immediately(self):
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.publish(self.version)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.version.refresh_from_db()
+        self.policy.refresh_from_db()
+
+        self.assertEqual(
+            self.version.status,
+            PolicyVersion.Status.ACTIVE,
+        )
+        self.assertEqual(
+            self.policy.status,
+            PolicyDocument.Status.ACTIVE,
+        )
+        self.assertTrue(self.policy.is_active)
+
+    def test_future_version_is_scheduled_without_deactivating_active_version(self):
+        self.client.force_authenticate(user=self.admin)
+
+        active_version = self.create_version(2)
+        active_response = self.publish(active_version)
+
+        self.assertEqual(
+            active_response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        future_version = self.create_version(
+            3,
+            effective_date=date.today() + timedelta(days=10),
+        )
+
+        response = self.publish(future_version)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        active_version.refresh_from_db()
+        future_version.refresh_from_db()
+        self.policy.refresh_from_db()
+
+        self.assertEqual(
+            active_version.status,
+            PolicyVersion.Status.ACTIVE,
+        )
+        self.assertEqual(
+            future_version.status,
+            PolicyVersion.Status.SCHEDULED,
+        )
+        self.assertEqual(
+            self.policy.status,
+            PolicyDocument.Status.ACTIVE,
+        )
+
+    def test_immediate_publish_expires_previous_active_version(self):
+        self.client.force_authenticate(user=self.admin)
+
+        first_response = self.publish(self.version)
+        self.assertEqual(first_response.status_code, status.HTTP_200_OK)
+
+        second_version = self.create_version(2)
+
+        response = self.publish(second_version)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.version.refresh_from_db()
+        second_version.refresh_from_db()
+
+        self.assertEqual(
+            self.version.status,
+            PolicyVersion.Status.EXPIRED,
+        )
+        self.assertEqual(
+            second_version.status,
+            PolicyVersion.Status.ACTIVE,
+        )
+
+    def test_inactive_version_cannot_be_published(self):
+        self.client.force_authenticate(user=self.admin)
+
+        self.version.status = PolicyVersion.Status.INACTIVE
+        self.version.save(update_fields=["status"])
+
+        response = self.publish(self.version)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    def test_deactivate_marks_all_versions_inactive(self):
+        self.client.force_authenticate(user=self.admin)
+
+        second_version = self.create_version(2)
+
+        response = self.client.post(
+            reverse(
+                "policy-document-deactivate",
+                kwargs={"pk": self.policy.pk},
+            )
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.policy.refresh_from_db()
+        self.version.refresh_from_db()
+        second_version.refresh_from_db()
+
+        self.assertEqual(
+            self.policy.status,
+            PolicyDocument.Status.INACTIVE,
+        )
+        self.assertFalse(self.policy.is_active)
+
+        self.assertEqual(
+            self.version.status,
+            PolicyVersion.Status.INACTIVE,
+        )
+        self.assertEqual(
+            second_version.status,
+            PolicyVersion.Status.INACTIVE,
+        )
+
+    def test_employee_can_acknowledge_active_policy_version(self):
+        self.client.force_authenticate(user=self.admin)
+
+        publish_response = self.publish(self.version)
+        self.assertEqual(
+            publish_response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.client.force_authenticate(user=self.employee_user)
+
+        response = self.client.post(
+            reverse(
+                "policy-document-acknowledge",
+                kwargs={"pk": self.policy.pk},
+            ),
+            {"version_id": self.version.pk},
+            format="multipart",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED,
+        )
+        self.assertEqual(
+            PolicyAcknowledgement.objects.filter(
+                employee=self.employee,
+                policy_version=self.version,
+            ).count(),
+            1,
+        )
+
+    def test_duplicate_acknowledgement_is_prevented(self):
+        self.client.force_authenticate(user=self.admin)
+        self.publish(self.version)
+
+        self.client.force_authenticate(user=self.employee_user)
+
+        url = reverse(
+            "policy-document-acknowledge",
+            kwargs={"pk": self.policy.pk},
+        )
+
+        first_response = self.client.post(
+            url,
+            {"version_id": self.version.pk},
+            format="multipart",
+        )
+
+        second_response = self.client.post(
+            url,
+            {"version_id": self.version.pk},
+            format="multipart",
+        )
+
+        self.assertEqual(
+            first_response.status_code,
+            status.HTTP_201_CREATED,
+        )
+        self.assertEqual(
+            second_response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.assertEqual(
+            PolicyAcknowledgement.objects.filter(
+                employee=self.employee,
+                policy_version=self.version,
+            ).count(),
+            1,
+        )
+
+    def test_inactive_employee_cannot_acknowledge_policy(self):
+        self.client.force_authenticate(user=self.admin)
+        self.publish(self.version)
+
+        self.employee.status = Employee.EmploymentStatus.INACTIVE
+        self.employee.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.employee_user)
+
+        response = self.client.post(
+            reverse(
+                "policy-document-acknowledge",
+                kwargs={"pk": self.policy.pk},
+            ),
+            {"version_id": self.version.pk},
+            format="multipart",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_employee_can_see_only_active_policy_versions(self):
+        self.client.force_authenticate(user=self.admin)
+        self.publish(self.version)
+        self.create_version(2)
+
+        self.client.force_authenticate(user=self.employee_user)
+        response = self.client.get(
+            reverse("policy-document-versions", kwargs={"pk": self.policy.pk})
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["id"], self.version.pk)
+
+    def test_hr_admin_can_see_all_policy_versions(self):
+        self.client.force_authenticate(user=self.admin)
+        self.publish(self.version)
+        self.create_version(2)
+
+        response = self.client.get(
+            reverse("policy-document-versions", kwargs={"pk": self.policy.pk})
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 2)
+
+    def test_employee_cannot_access_policy_acknowledgement_report(self):
+        self.client.force_authenticate(user=self.employee_user)
+        response = self.client.get(
+            reverse("policy-document-report", kwargs={"pk": self.policy.pk})
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_hr_admin_can_access_policy_acknowledgement_report(self):
+        self.client.force_authenticate(user=self.admin)
+        self.publish(self.version)
+
+        response = self.client.get(
+            reverse("policy-document-report", kwargs={"pk": self.policy.pk})
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("total_acknowledgements", response.data)
+        self.assertIn("acknowledgements", response.data)
+
+
+class PolicyLifecycleServiceTests(TestCase):
+
+    def setUp(self):
+        self.today = date.today()
+
+        self.user = User.objects.create_user(
+            username="policy_service_admin",
+            password="testpass123",
+        )
+
+        self.category = PolicyCategory.objects.create(
+            name="Service Test Category",
+        )
+
+        self.policy = PolicyDocument.objects.create(
+            title="Service Lifecycle Test Policy",
+            category=self.category,
+            file="hr_policies/service_test.txt",
+            uploaded_by=self.user,
+            status=PolicyDocument.Status.SCHEDULED,
+            is_active=False,
+        )
+
+    def create_version(self, version_number, status, effective_date, expiry_date=None):
+        return PolicyVersion.objects.create(
+            policy=self.policy,
+            version_number=version_number,
+            file=f"hr_policies/versions/service_v{version_number}.txt",
+            extracted_text=f"Test policy content version {version_number}",
+            status=status,
+            effective_date=effective_date,
+            expiry_date=expiry_date,
+            created_by=self.user,
+        )
+
+    def test_scheduled_version_becomes_active_on_effective_date(self):
+        version = self.create_version(
+            version_number=1,
+            status=PolicyVersion.Status.SCHEDULED,
+            effective_date=self.today,
+            expiry_date=self.today + timedelta(days=30),
+        )
+
+        refresh_policy_lifecycle(today=self.today)
+
+        version.refresh_from_db()
+        self.policy.refresh_from_db()
+
+        self.assertEqual(version.status, PolicyVersion.Status.ACTIVE)
+        self.assertEqual(self.policy.status, PolicyDocument.Status.ACTIVE)
+        self.assertTrue(self.policy.is_active)
+
+    def test_active_version_expires_after_expiry_date(self):
+        version = self.create_version(
+            version_number=1,
+            status=PolicyVersion.Status.ACTIVE,
+            effective_date=self.today - timedelta(days=30),
+            expiry_date=self.today - timedelta(days=1),
+        )
+
+        self.policy.status = PolicyDocument.Status.ACTIVE
+        self.policy.is_active = True
+        self.policy.save()
+
+        refresh_policy_lifecycle(today=self.today)
+
+        version.refresh_from_db()
+        self.policy.refresh_from_db()
+
+        self.assertEqual(version.status, PolicyVersion.Status.EXPIRED)
+        self.assertEqual(self.policy.status, PolicyDocument.Status.EXPIRED)
+        self.assertFalse(self.policy.is_active)
+
+    def test_new_scheduled_version_expires_previous_active_version(self):
+        old_version = self.create_version(
+            version_number=1,
+            status=PolicyVersion.Status.ACTIVE,
+            effective_date=self.today - timedelta(days=30),
+            expiry_date=self.today + timedelta(days=60),
+        )
+
+        new_version = self.create_version(
+            version_number=2,
+            status=PolicyVersion.Status.SCHEDULED,
+            effective_date=self.today,
+            expiry_date=self.today + timedelta(days=90),
+        )
+
+        self.policy.status = PolicyDocument.Status.ACTIVE
+        self.policy.is_active = True
+        self.policy.save()
+
+        refresh_policy_lifecycle(today=self.today)
+
+        old_version.refresh_from_db()
+        new_version.refresh_from_db()
+        self.policy.refresh_from_db()
+
+        self.assertEqual(old_version.status, PolicyVersion.Status.EXPIRED)
+        self.assertEqual(new_version.status, PolicyVersion.Status.ACTIVE)
+        self.assertEqual(self.policy.status, PolicyDocument.Status.ACTIVE)
+        self.assertTrue(self.policy.is_active)
+
+    def test_draft_and_inactive_versions_are_not_auto_published(self):
+        draft_version = self.create_version(
+            version_number=1,
+            status=PolicyVersion.Status.DRAFT,
+            effective_date=self.today,
+        )
+
+        inactive_version = self.create_version(
+            version_number=2,
+            status=PolicyVersion.Status.INACTIVE,
+            effective_date=self.today,
+        )
+
+        refresh_policy_lifecycle(today=self.today)
+
+        draft_version.refresh_from_db()
+        inactive_version.refresh_from_db()
+        self.policy.refresh_from_db()
+
+        self.assertEqual(draft_version.status, PolicyVersion.Status.DRAFT)
+        self.assertEqual(inactive_version.status, PolicyVersion.Status.INACTIVE)
+        self.assertFalse(self.policy.is_active)
+
+    def test_ai_context_includes_only_active_policy_versions(self):
+        active_version = self.create_version(
+            version_number=1,
+            status=PolicyVersion.Status.ACTIVE,
+            effective_date=self.today - timedelta(days=5),
+            expiry_date=self.today + timedelta(days=30),
+        )
+
+        draft_version = self.create_version(
+            version_number=2,
+            status=PolicyVersion.Status.DRAFT,
+            effective_date=self.today,
+        )
+
+        self.policy.status = PolicyDocument.Status.ACTIVE
+        self.policy.is_active = True
+        self.policy.save()
+
+        context = get_active_policy_context(today=self.today)
+
+        self.assertIn("Service Lifecycle Test Policy", context)
+        self.assertIn("Version: 1", context)
+        self.assertIn(active_version.extracted_text, context)
+        self.assertNotIn(draft_version.extracted_text, context)
+
+    def test_policy_is_available_on_effective_and_expiry_dates(self):
+        version = self.create_version(
+            version_number=1,
+            status=PolicyVersion.Status.ACTIVE,
+            effective_date=self.today,
+            expiry_date=self.today,
+        )
+
+        self.policy.status = PolicyDocument.Status.ACTIVE
+        self.policy.is_active = True
+        self.policy.save()
+
+        context = get_active_policy_context(today=self.today)
+
+        self.assertEqual(
+            PolicyVersion.objects.get(pk=version.pk).status,
+            PolicyVersion.Status.ACTIVE,
+        )
+        self.assertIn(version.extracted_text, context)
+
+    def test_inactive_policy_is_excluded_from_ai_context(self):
+        version = self.create_version(
+            version_number=1,
+            status=PolicyVersion.Status.ACTIVE,
+            effective_date=self.today - timedelta(days=5),
+            expiry_date=self.today + timedelta(days=30),
+        )
+
+        self.policy.status = PolicyDocument.Status.INACTIVE
+        self.policy.is_active = False
+        self.policy.save()
+
+        context = get_active_policy_context(today=self.today)
+
+        self.assertNotIn(version.extracted_text, context)
+
+    def test_future_effective_policy_is_excluded_from_ai_context(self):
+        version = self.create_version(
+            version_number=1,
+            status=PolicyVersion.Status.SCHEDULED,
+            effective_date=self.today + timedelta(days=5),
+            expiry_date=self.today + timedelta(days=30),
+        )
+
+        self.policy.status = PolicyDocument.Status.SCHEDULED
+        self.policy.is_active = False
+        self.policy.save()
+
+        context = get_active_policy_context(today=self.today)
+
+        version.refresh_from_db()
+
+        self.assertEqual(version.status, PolicyVersion.Status.SCHEDULED)
+        self.assertNotIn(version.extracted_text, context)
+
+    def test_expired_policy_is_excluded_from_ai_context(self):
+        version = self.create_version(
+            version_number=1,
+            status=PolicyVersion.Status.ACTIVE,
+            effective_date=self.today - timedelta(days=30),
+            expiry_date=self.today - timedelta(days=1),
+        )
+
+        self.policy.status = PolicyDocument.Status.ACTIVE
+        self.policy.is_active = True
+        self.policy.save()
+
+        context = get_active_policy_context(today=self.today)
+
+        version.refresh_from_db()
+
+        self.assertEqual(version.status, PolicyVersion.Status.EXPIRED)
+        self.assertNotIn(version.extracted_text, context)
