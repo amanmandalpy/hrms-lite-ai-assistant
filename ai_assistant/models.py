@@ -60,8 +60,37 @@ class ChatMessage(models.Model):
         return f"{self.role} - {self.session.title}"
 
 
+class PolicyCategory(models.Model):
+    name = models.CharField(
+        max_length=100,
+        unique=True,
+    )
+
+    description = models.TextField(
+        blank=True,
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+    )
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name_plural = "Policy Categories"
+
+    def __str__(self):
+        return self.name
+
+
 class PolicyDocument(models.Model):
     title = models.CharField(max_length=200)
+    category = models.ForeignKey(
+        PolicyCategory,
+        on_delete=models.PROTECT,
+        related_name="policies",
+        null=True,
+        blank=True,
+    )
     file = models.FileField(upload_to="hr_policies/")
     extracted_text = models.TextField(blank=True)
     uploaded_by = models.ForeignKey(

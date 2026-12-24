@@ -11,7 +11,12 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import ChatSession, ChatMessage, PolicyDocument
+from .models import (
+    ChatSession,
+    ChatMessage,
+    PolicyDocument,
+    PolicyCategory,
+)
 
 User = get_user_model()
 
@@ -526,7 +531,10 @@ class PolicyDocumentPermissionAPITests(APITestCase):
 
     def test_admin_can_upload_txt_policy(self):
         self.client.force_authenticate(user=self.admin)
-
+        category = PolicyCategory.objects.create(
+            name="Leave",
+            description="Employee leave related policies.",
+        )
         policy_file = SimpleUploadedFile(
             "leave_policy.txt",
             b"Employees are eligible for casual leave.",
@@ -537,6 +545,7 @@ class PolicyDocumentPermissionAPITests(APITestCase):
             self.policy_list_url,
             {
                 "title": "Leave Policy",
+                "category": category.id,
                 "file": policy_file,
                 "is_active": True,
             },
@@ -556,6 +565,8 @@ class PolicyDocumentPermissionAPITests(APITestCase):
         policy = PolicyDocument.objects.first()
 
         self.assertEqual(policy.title, "Leave Policy")
+        self.assertEqual(policy.category, category)
+        self.assertEqual(response.data["category"], category.id)
         self.assertEqual(
             policy.extracted_text,
             "Employees are eligible for casual leave.",
@@ -614,6 +625,33 @@ class PolicyDocumentPermissionAPITests(APITestCase):
 
         self.assertIn(active_policy.id, returned_ids)
         self.assertEqual(len(returned_ids), 1)
+
+    def test_employee_can_see_policy_category(self):
+        category = PolicyCategory.objects.create(
+            name="Attendance",
+            description="Attendance related policies.",
+        )
+
+        policy = PolicyDocument.objects.create(
+            title="Attendance Policy",
+            category=category,
+            file="hr_policies/attendance.txt",
+            extracted_text="Attendance policy content.",
+            uploaded_by=self.admin,
+            is_active=True,
+        )
+
+        self.client.force_authenticate(user=self.employee)
+
+        response = self.client.get(self.policy_list_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        returned_policy = next(
+            item for item in response.data if item["id"] == policy.id
+        )
+
+        self.assertEqual(returned_policy["category"], category.id)
 
     def test_employee_cannot_delete_policy(self):
         policy = PolicyDocument.objects.create(

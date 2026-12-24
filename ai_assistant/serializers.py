@@ -54,6 +54,7 @@ class PolicyDocumentSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "title",
+            "category",
             "file",
             "is_active",
             "uploaded_by",
